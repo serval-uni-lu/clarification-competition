@@ -254,11 +254,11 @@ Main Contact: main.contact@email.com
 ## Benchmarking
 We evaluate on benchmarks derived from [MBPP](https://arxiv.org/pdf/2108.07732) and [HumanEval](https://arxiv.org/abs/2107.03374). The benchmark tasks contain variants which task description is ambiguous, incomplete, or even contradicting the original intent of the user. The tasks are collected under `data/mbpp` (single sentence specifications) and under `data/humaneval` (function headers).
 
-We split the datasets in 7.961 training and 770 validation examples. Use:
+We split the datasets in 7.961 training, 770 validation, and 1,414 test examples. Use:
 ```bash
 python generate_responses.py <CLARIFICATION_PY> --split <SPLIT>
 ```
-to load the training split (`--split train`) or validation split (`--split val`).
+to load the training split (`--split train`), validation split (`--split val`), or test split (`--split test`).
 
 The same setting has to be applied when evaluating the responses.
 

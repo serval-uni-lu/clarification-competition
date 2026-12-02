@@ -5,7 +5,8 @@
 # One sample per task by default; --num-samples 3 tops up saved samples later.
 # Artifacts stay under docs/data/private, separate from public validation runs.
 # Publication is manual; this runner never changes docs/data/competition.json.
-# Existing files are assumed complete and reused. Remove partial files before restarting.
+# Generation fills missing task/sample pairs; evaluation refreshes the collected results.
+# Keep data and run settings fixed when reusing an output directory.
 # Usage: ./run_algorithm_test.sh [--dry-run] [--num-samples N] [--clarification-model MODEL] [--output-dir DIR]
 # Activate the project environment, or set PYTHON=/path/to/python.
 set -euo pipefail
@@ -36,8 +37,9 @@ while (( $# )); do
             echo "Usage: $0 [--dry-run] [--num-samples N] [--clarification-model MODEL] [--output-dir DIR]"
             echo "Defaults: one sample, 32 generation/evaluation workers (LAASeR: 16), GPT-6-luna clarifications."
             echo "Artifacts: docs/data/private/{generations,results}; relative paths use the repository root."
-            echo "Existing result files are skipped; existing generation files are reused as saved."
-            echo "Remove partial files before restarting. Use a fresh output directory when changing run settings."
+            echo "--num-samples is the total target; only missing generations make model calls."
+            echo "Evaluation reruns tests on all saved generations and refreshes the private leaderboard."
+            echo "Use a fresh output directory when changing models, data, or algorithm settings."
             echo "Publication is manual; docs/data/competition.json is left unchanged."
             exit 0
             ;;
@@ -67,20 +69,13 @@ run_algorithm() {
     if [[ "$name" == laaser_contract ]]; then workers=16; fi
     local generation_path="$RUN_DIR/generations/${name}_output.jsonl"
     local result_path="$RUN_DIR/results/${name}_results.jsonl"
-    if [[ -f "$result_path" ]]; then
-        echo "Skipping existing results: $name"
-        return
-    fi
-    if [[ -f "$generation_path" ]]; then
-        echo "Reusing existing generations: $name"
-    else
-        run "$PYTHON" generate_responses.py "$algorithm" \
-            --split test --output_path "$generation_path" --max_workers "$workers" \
-            --max_clarification_turns "$turns" --num_samples "$NUM_SAMPLES" \
-            --refuse_low_quality_questions True --clarification_model "$CLARIFICATION_MODEL" "$@"
-    fi
+    # Always invoke generation: its cache appends only missing task/sample pairs.
+    run "$PYTHON" generate_responses.py "$algorithm" \
+        --split test --output_path "$generation_path" --max_workers "$workers" \
+        --max_clarification_turns "$turns" --num_samples "$NUM_SAMPLES" \
+        --refuse_low_quality_questions True --clarification_model "$CLARIFICATION_MODEL" "$@"
     run "$PYTHON" evaluate_responses.py --split test --max_workers "$workers" \
-        --output_path "$result_path" --generation_path "$generation_path" \
+        --output_path "$result_path" --generation_path "$generation_path" --force_rerun \
         --submit "$team" --trusted
 }
 

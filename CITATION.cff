@@ -1,0 +1,29 @@
+cff-version: 1.2.0
+message: "If you use ClarifySDK, please cite this software and the preprint linked in README.md."
+type: software
+title: "ClarifySDK: A Benchmark and Development Kit for Coding Assistants that Ask Questions"
+version: 0.1.0
+authors:
+  - family-names: Richter
+    given-names: Cedric
+  - family-names: Shakya
+    given-names: Joshana
+  - family-names: Akli
+    given-names: Amal
+  - family-names: Wu
+    given-names: Jie JW
+  - family-names: Papadakis
+    given-names: Mike
+repository-code: "https://github.com/serval-uni-lu/clarification-competition"
+url: "https://serval-uni-lu.github.io/clarification-competition/"
+abstract: >-
+  ClarifySDK provides a benchmark and development kit for coding assistants that
+  ask clarification questions about underspecified requirements. It includes
+  generation and evaluation infrastructure, baseline and participant algorithms,
+  and training, validation, and released private-test data.
+keywords:
+  - coding assistants
+  - clarification questions
+  - software requirements
+  - benchmark
+  - large language models
