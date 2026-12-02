@@ -2,6 +2,8 @@ import csv
 import json
 import math
 import os
+from collections import Counter
+from statistics import mean, stdev
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -22,10 +24,21 @@ console = Console()
 
 DEFAULT_DATASET_PATH = "data/mbpp_demo_test.jsonl"
 
-DEFAULT_SPLITS = {"train": "data/splits/train.txt", "val": "data/splits/validation.txt"}
+DEFAULT_SPLITS = {
+    "train": "data/splits/train.txt",
+    "val": "data/splits/validation.txt",
+    "test": "data/splits/test.txt",
+}
 
 PUBLIC_LEADERBOARD = Path("docs/data/leaderboard.csv")
 PRIVATE_LEADERBOARD = Path("docs/data/private-leaderboard.csv")
+
+LEADERBOARD_FIELDS = [
+    "track", "algorithm", "model", "tds", "pass_at_1", "ndcg",
+    "clarification_rate", "over_asking_rate", "avg_cost_usd", "team",
+    "date", "evaluated_at", "submission_url", "is_baseline", "status",
+    "confirmed", "tds_std", "ndcg_std",
+]
 
 
 class EvaluationFunction:
@@ -130,6 +143,8 @@ def print_statistics(output_path):
     with open(output_path, "r") as lines:
         results = [json.loads(line) for line in lines]
 
+    aggregate = _compute_output_row(results)
+    run_count = len(_group_runs(results))
     _print_test_overview(results)
 
     table = Table(title="Run Statistics")
@@ -138,9 +153,10 @@ def print_statistics(output_path):
 
     total = len(results)
     table.add_row("Total", str(total))
+    table.add_row("Runs", str(run_count))
 
-    table.add_row("Turn Discounted Success", f"{_turn_discounted_sucess(results):.4f}")
-    table.add_row("nDCG", f"{_normalized_discounted_cumulative_gain(results):.4f}")
+    table.add_row("Turn Discounted Success", f"{aggregate['tds']:.4f} ± {aggregate['tds_std']:.4f}")
+    table.add_row("nDCG", f"{aggregate['ndcg']:.4f} ± {aggregate['ndcg_std']:.4f}")
 
     pass_at_1 = sum(r["success"] for r in results)
     table.add_row("Pass@1", f"{100 * pass_at_1 / total:.2f}")
@@ -182,7 +198,7 @@ def print_statistics(output_path):
 
 
 def _find_repo_root() -> Path:
-    """Find the repository root containing docs/data/leaderboard.csv."""
+    """Find the repository even before its first leaderboard has been written."""
     starts = (Path(__file__).resolve().parent, Path.cwd().resolve())
     seen: set[Path] = set()
     for start in starts:
@@ -190,10 +206,15 @@ def _find_repo_root() -> Path:
             if candidate in seen:
                 continue
             seen.add(candidate)
-            if (candidate / PUBLIC_LEADERBOARD).is_file():
+            if (candidate / PUBLIC_LEADERBOARD).is_file() or (
+                (candidate / "evaluate_responses.py").is_file()
+                and (candidate / "clarify").is_dir()
+                and (candidate / "pyproject.toml").is_file()
+            ):
                 return candidate
     raise FileNotFoundError(
-        f"Could not find {PUBLIC_LEADERBOARD}. Run from inside the competition repository."
+        "Could not find the competition repository containing evaluate_responses.py, "
+        "clarify/, and pyproject.toml."
     )
 
 
@@ -204,7 +225,7 @@ def _read_csv(path: Path) -> tuple[list[str], list[dict[str, str]]]:
         return fieldnames, [dict(row) for row in reader]
 
 
-def _compute_output_row(results):
+def _compute_single_run_row(results):
     algorithms = set(r["algorithm"] for r in results)
     assert len(algorithms) == 1, f"Expected only one algorithm in results, but got {algorithms}"
     models = set(r["model"] for r in results)
@@ -246,6 +267,46 @@ def _compute_output_row(results):
     }
 
 
+def _group_runs(results):
+    """Group explicit samples, preserving repeated benchmark entries and their counts.
+
+    Legacy files are one run; duplicate entries without sample IDs are ambiguous.
+    """
+    if not results:
+        raise ValueError("No evaluation results found")
+    runs = {}
+    for result in results:
+        sample_id = result.get("sample_id", 0)
+        if not isinstance(sample_id, int) or isinstance(sample_id, bool) or sample_id < 0:
+            raise ValueError("sample_id must be a nonnegative integer")
+        runs.setdefault(sample_id, []).append(result)
+    expected = None
+    for sample_id, run in runs.items():
+        keys = Counter((r["task_id"], r["prompt"]) for r in run)
+        if any(count > 1 for count in keys.values()) and any("sample_id" not in r for r in run):
+            raise ValueError(f"Duplicate tasks in sample {sample_id} without explicit sample IDs")
+        if expected is None:
+            expected = keys
+        elif keys != expected:
+            raise ValueError("Every sample must contain the same complete task set and occurrence counts")
+    return runs
+
+
+def _compute_output_row(results):
+    runs = _group_runs(results)
+    rows = [_compute_single_run_row(run) for run in runs.values()]
+    for key in ("algorithm", "model", "submission_url"):
+        if len({row[key] for row in rows}) != 1:
+            raise ValueError(f"All runs must use the same {key}")
+    aggregate = dict(rows[0])
+    for metric in ("tds", "ndcg", "pass_at_1", "clarification_rate", "over_asking_rate", "avg_cost_usd"):
+        values = [row[metric] for row in rows]
+        aggregate[metric] = mean(values)
+        if metric in {"tds", "ndcg"}:
+            aggregate[metric + "_std"] = stdev(values) if len(values) > 1 else 0.0
+    return aggregate
+
+
 def submit_to_benchmark(output_path, split=None, team=None, trusted=False):
     if split not in {"val", "test"}:
         print("> Split must be either 'val' or 'test'; leaderboard was not updated.")
@@ -253,33 +314,40 @@ def submit_to_benchmark(output_path, split=None, team=None, trusted=False):
 
     split = DEFAULT_SPLITS.get(split, split)
     benchmark = load_split(split)
-    benchmark_index = set((ex["task_id"], ex["prompt"]) for ex in benchmark)
+    benchmark_index = Counter((ex["task_id"], ex["prompt"]) for ex in benchmark)
 
     with open(output_path, "r") as lines:
         results = [json.loads(line) for line in lines]
 
-    result_index = set((result["task_id"], result["prompt"]) for result in results)
-    difference = benchmark_index.difference(result_index)
-    if difference:
-        print(f"> Results are missing entries for {difference}; leaderboard was not updated.")
-        return
-
-    if len(result_index) != len(benchmark_index):
-        print("> The result set does not match the benchmark; leaderboard was not updated.")
+    try:
+        runs = _group_runs(results)
+        for sample_id, run in runs.items():
+            result_index = Counter((r["task_id"], r["prompt"]) for r in run)
+            if result_index != benchmark_index:
+                raise ValueError(f"Sample {sample_id} does not match the complete benchmark")
+        result = _compute_output_row(results)
+    except ValueError as error:
+        print(f"> {error}; leaderboard was not updated.")
         return
 
     repo_root = _find_repo_root()
     public_path = repo_root / PUBLIC_LEADERBOARD
     target_path = repo_root / (PUBLIC_LEADERBOARD if "val" in split else PRIVATE_LEADERBOARD)
 
-    fieldnames, _ = _read_csv(public_path)
+    if public_path.exists():
+        fieldnames, _ = _read_csv(public_path)
+    elif target_path.exists():
+        fieldnames, _ = _read_csv(target_path)
+    else:
+        fieldnames = list(LEADERBOARD_FIELDS)
+    for metric in ("tds_std", "ndcg_std", "confirmed"):
+        if metric not in fieldnames:
+            fieldnames.append(metric)
 
     if target_path.exists():
         _, rows = _read_csv(target_path)
     else:
         rows = []
-
-    result = _compute_output_row(results)
 
     algorithm = str(result.get("algorithm", "")).strip()
     model = str(result.get("model", "")).strip()
@@ -327,6 +395,7 @@ def submit_to_benchmark(output_path, split=None, team=None, trusted=False):
         insert_defaults.update(normalized_result)
         rows.append(insert_defaults)
 
+    target_path.parent.mkdir(parents=True, exist_ok=True)
     with target_path.open("w") as handle:
         writer = csv.DictWriter(handle, fieldnames=fieldnames, extrasaction="ignore")
         writer.writeheader()
@@ -350,7 +419,7 @@ def main(
         print_statistics(output_path)
         if submit:
             submit_to_benchmark(output_path, split, team=submit, trusted=trusted)
-        exit(0)
+        return
 
     batch_size = max(batch_size, max_workers)
 
@@ -396,8 +465,11 @@ def main(
         batched_worker = BatchSequentialProcessor(evaluation_function)
 
     num_success, total = 0, 0
+    sample_count = len({result.get("sample_id", 0) for result in results})
+    expected_total = len(benchmark) * sample_count
+    evaluation_complete = False
     try:
-        with open(output_path, "w") as o, tqdm(total=len(benchmark)) as pbar:
+        with open(output_path, "w") as o, tqdm(total=len(results)) as pbar:
             for task_batch in batched_iterator():
                 results = batched_worker(task_batch)
                 for result in results:
@@ -409,11 +481,18 @@ def main(
                     pbar.set_description(f"Pass@1: {100 * num_success / total:.2f}")
                     pbar.update(1)
 
+        evaluation_complete = total == expected_total
     finally:
         if batched_worker:
             batched_worker.close()
+        if not evaluation_complete:
+            console.print(
+                f"WARNING: Evaluation incomplete ({total}/{expected_total} results written). "
+                f"Leaderboard submission skipped. Remove the partial file {output_path} before restarting.",
+                style="yellow",
+            )
         print_statistics(output_path)
-        if submit:
+        if submit and evaluation_complete:
             submit_to_benchmark(output_path, split, team=submit, trusted=trusted)
 
 

@@ -184,6 +184,18 @@ python evaluate_responses.py \
 
 This appends (or replaces, for the same algorithm/model pair) one row in `docs/data/leaderboard.csv` with `confirmed=false`. Rows with `confirmed=false` are shown on the website with an **⚠ Unconfirmed** badge until an organizer has reproduced the run and flipped the flag.
 
+For repeated runs, pass `--num_samples 3` to `generate_responses.py`, then evaluate
+that output file normally. Each generated record carries a `sample_id`; evaluation
+computes each sample's metrics over the entire benchmark and averages the run
+scores. `tds` and `ndcg` contain these means; `tds_std` and `ndcg_std` contain
+sample standard deviations across runs (`ddof=1`), or `0.0` for a single run.
+Other leaderboard metrics also contain run means. `--submit` writes one aggregate
+row for the algorithm/model pair. Every sample must cover the same complete split
+without duplicate tasks. Old single-run files without sample IDs still work;
+old files with repeated tasks must be regenerated because run membership was lost.
+Use a new evaluation output path or `--force_rerun` when changing generation input,
+as existing evaluation output is reused by default.
+
 Rules for leaderboard edits:
 
 - Only the row for your own algorithm may be added or changed. Do not edit baseline rows, other teams' rows, or the header.

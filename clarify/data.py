@@ -149,6 +149,9 @@ def _preprocess_humaneval(benchmark):
             preprocessed_example = humaneval[task["task_id"]]
             preprocessed_example["reference_prompt"] = preprocessed_example["prompt"]
             preprocessed_example.update(task)
+        elif {"reference_prompt", "canonical_solution", "entry_point", "test_cases"} <= task.keys():
+            # New tasks carry their own references and tests in the dataset file.
+            preprocessed_example = task
         else:
             raise ValueError(f"Unknown HumanEval task `{task['task_id']}`")
 

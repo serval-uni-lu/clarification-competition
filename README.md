@@ -286,11 +286,31 @@ $nDCG = DCG/IDCG$ normalizes DCG with an idealized score (all question were good
 - **Atomicity:** That targets one specific requirement, not multiple.
 - **Objectivity:** Admits a single, unambiguous resolution. 
 
+## Citation
+
+If you use ClarifySDK, please cite the following preprint which is available [here](https://serval-uni-lu.github.io/clarification-competition/preprint.pdf).
+
+```bibtex
+@misc{richter2026clarifysdk,
+  author = {Richter, Cedric and Shakya, Joshana and
+            Akli, Amal and Wu, Jie JW and Papadakis, Mike},
+  title  = {{ClarifySDK}: A Benchmark and Development
+            Kit for Coding Assistants that Ask Questions},
+  year   = {2026},
+  howpublished = {Preprint},
+  url    = {https://serval-uni-lu.github.io/clarification-competition/preprint.pdf}
+}
+```
+
 ## Organizers & Contact
 The Clarification Challenge is organized by
 - **Amal AKLI**, University of Luxembourg, <amal.akli@uni.lu>
 - **Jie JW Wu**, Michigan Technological University, <jie.jw.wu@mtu.edu>
 - **Cedric Richter**, University of Luxembourg, <cedric.richter@uni.lu>
 - **Mike Papadakis**, University of Luxembourg, <michail.papadakis@uni.lu>
+
+We thank **Joshana Shakya** for her help in the competition and for constructing the foundation of the private test set.
+
+We thank the **ICSE 2027 Competition Track** for making this challenge possible.
 
 If you have questions, please feel free to reach out to us.

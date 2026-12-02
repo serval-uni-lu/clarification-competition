@@ -5,6 +5,7 @@ import json
 import os
 import sys
 import traceback
+from collections import Counter
 
 import fire
 from rich.console import Console
@@ -22,7 +23,11 @@ CLARIFICATION_PATH = "data/clarifications.jsonl"
 
 DEFAULT_DATASET_PATH = "data/mbpp_demo_test.jsonl"
 
-DEFAULT_SPLITS = {"train": "data/splits/train.txt", "val": "data/splits/validation.txt"}
+DEFAULT_SPLITS = {
+    "train": "data/splits/train.txt",
+    "val": "data/splits/validation.txt",
+    "test": "data/splits/test.txt",
+}
 
 
 def _module_name_for_path(path_to_algorithm: str) -> str:
@@ -96,6 +101,21 @@ def clarification_console_hook(message: dict[str, str]):
 # ---------------------
 
 
+def _generation_cache_key(example):
+    return example["task_id"], example.get("sample_id", 0), example["prompt"]
+
+
+def _load_generation_cache(output_path):
+    cached = Counter()
+    last_line = ""
+    if os.path.exists(output_path):
+        with open(output_path, encoding="utf-8") as handle:
+            for last_line in handle:
+                if last_line.strip():
+                    cached[_generation_cache_key(json.loads(last_line))] += 1
+    return cached, bool(last_line) and not last_line.endswith("\n")
+
+
 class SimulationFunction:
     _algorithm_cache: dict[str, ClarificationAlgorithmBase] = {}
 
@@ -137,7 +157,11 @@ class SimulationFunction:
 
             results.append(
                 {
+                    "algorithm": algorithm_name,
+                    "model": self.config["environment_config"].language_model,
+                    "algorithm_path": self.config["clarification_algorithm_path"],
                     "task_id": environment_definition["task_id"],
+                    "sample_id": environment_definition.get("sample_id", 0),
                     "prompt": environment_definition["prompt"],
                 }
             )
@@ -151,12 +175,9 @@ class SimulationFunction:
                     environment = envs[i]
                     results[i].update(
                         {
-                            "algorithm": algorithm_name,
-                            "model": self.config["environment_config"].language_model,
-                            "algorithm_path": self.config["clarification_algorithm_path"],
                             "prompt_result": prompt_result,
                             "need_clarification": len(
-                                environment_definition.get("clarifications", [None])
+                                environment_definitions[i].get("clarifications", [None])
                             )
                             > 0,
                             "clarification_history": environment.history,
@@ -176,6 +197,8 @@ class SimulationFunction:
             return results
 
     def __call__(self, environment_definition):
+        clarification_algorithm = self._get_algorithm()
+        algorithm_name = clarification_algorithm.__class__.__name__
         environment = ClarificationEnvironment(
             self.config["environment_config"],
             environment_definition,
@@ -189,21 +212,20 @@ class SimulationFunction:
         }
 
         result = {
+            "algorithm": algorithm_name,
+            "model": self.config["environment_config"].language_model,
+            "algorithm_path": self.config["clarification_algorithm_path"],
             "task_id": environment_definition["task_id"],
+            "sample_id": environment_definition.get("sample_id", 0),
             "prompt": environment_definition["prompt"],
         }
 
         try:
-            clarification_algorithm = self._get_algorithm()
-            algorithm_name = clarification_algorithm.__class__.__name__
             with test_context(), console.status(f"Run {algorithm_name}..."):
                 prompt_result = clarification_algorithm.run(environment, problem_definition)
 
             result.update(
                 {
-                    "algorithm": algorithm_name,
-                    "model": self.config["environment_config"].language_model,
-                    "algorithm_path": self.config["clarification_algorithm_path"],
                     "prompt_result": prompt_result,
                     "need_clarification": len(environment_definition.get("clarifications", [None]))
                     > 0,
@@ -240,6 +262,8 @@ def main(
     num_samples: int = 1,
     split: str | None = None,
     decision_model: str | None = None,
+    clarification_path: str | None = None,
+    refuse_low_quality_questions: bool = False,
     **kwargs,
 ):
     batch_size = max(batch_size, max_workers)
@@ -252,6 +276,7 @@ def main(
         decision_model=decision_model,
         max_clarification_budget=max_clarification_budget,
         max_prompt_budget=max_prompt_budget,
+        refuse_low_quality_clarification=refuse_low_quality_questions,
     )
 
     # Load clarification algorithm and use kwargs as config options
@@ -275,9 +300,10 @@ def main(
 
     print(f"Loaded {len(benchmark)} instances...")
 
-    if os.path.exists(CLARIFICATION_PATH):
+    clarification_path = clarification_path or ("data/clarifications_test.jsonl" if split == DEFAULT_SPLITS["test"] else CLARIFICATION_PATH)
+    if os.path.exists(clarification_path):
         clarification_index = {}
-        with open(CLARIFICATION_PATH, "r") as lines:
+        with open(clarification_path, "r") as lines:
             for line in lines:
                 example = json.loads(line)
                 clarification_index[(example["task_id"], example["prompt"])] = example[
@@ -290,6 +316,25 @@ def main(
                     (example["task_id"], example["prompt"])
                 ]
 
+    def _duplicate(dataset, k: int = 1):
+        for example in dataset:
+            for i in range(k):
+                yield {**example, "sample_id": i}
+
+    cached, needs_separator = _load_generation_cache(output_path)
+    pending, cache_hits = [], 0
+    for example in _duplicate(benchmark, num_samples):
+        key = _generation_cache_key(example)
+        if cached[key] > 0:
+            cached[key] -= 1
+            cache_hits += 1
+        else:
+            pending.append(example)
+
+    print(f"Reusing {cache_hits} cached responses; generating {len(pending)} missing responses.")
+    if not pending:
+        return
+
     simulation_function = SimulationFunction(
         clarification_algorithm_path=clarify_py,
         clarification_algorithm_kwargs=kwargs,
@@ -297,15 +342,9 @@ def main(
         fail_on_exception=fail_on_exception,
     )
 
-    def _duplicate(dataset, k: int = 1):
-        for example in dataset:
-            for i in range(k):
-                example["sample_id"] = i
-                yield example
-
-    def batched_iterator(k: int = 1):
+    def batched_iterator():
         current_batch = []
-        for example in _duplicate(benchmark, k):
+        for example in pending:
             current_batch.append(example)
             if len(current_batch) >= batch_size:
                 yield current_batch
@@ -321,8 +360,11 @@ def main(
 
     prompt_cost, clarification_cost = 0.0, 0.0
     try:
-        with open(output_path, "w") as o, tqdm(total=len(benchmark)) as pbar:
-            for task_batch in batched_iterator(k=num_samples):
+        os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
+        with open(output_path, "a") as o, tqdm(total=len(benchmark) * num_samples, initial=cache_hits) as pbar:
+            if needs_separator:
+                o.write("\n")
+            for task_batch in batched_iterator():
                 try:
                     results = simulation_function.batch(task_batch)
                 except ValueError:
@@ -338,6 +380,8 @@ def main(
                         f"{algorithm_name} | Prompt ($): {prompt_cost + clarification_cost:.4f}, Clarification ($): {clarification_cost:.4f}"
                     )
                     pbar.update(1)
+
+                o.flush()
 
     finally:
         if batched_worker:
