@@ -300,7 +300,9 @@ def main(
 
     print(f"Loaded {len(benchmark)} instances...")
 
-    clarification_path = clarification_path or ("data/clarifications_test.jsonl" if split == DEFAULT_SPLITS["test"] else CLARIFICATION_PATH)
+    clarification_path = clarification_path or (
+        "data/clarifications_test.jsonl" if split == DEFAULT_SPLITS["test"] else CLARIFICATION_PATH
+    )
     if os.path.exists(clarification_path):
         clarification_index = {}
         with open(clarification_path, "r") as lines:
@@ -361,7 +363,10 @@ def main(
     prompt_cost, clarification_cost = 0.0, 0.0
     try:
         os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
-        with open(output_path, "a") as o, tqdm(total=len(benchmark) * num_samples, initial=cache_hits) as pbar:
+        with (
+            open(output_path, "a") as o,
+            tqdm(total=len(benchmark) * num_samples, initial=cache_hits) as pbar,
+        ):
             if needs_separator:
                 o.write("\n")
             for task_batch in batched_iterator():

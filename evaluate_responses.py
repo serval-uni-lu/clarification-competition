@@ -3,9 +3,9 @@ import json
 import math
 import os
 from collections import Counter
-from statistics import mean, stdev
 from datetime import datetime, timezone
 from pathlib import Path
+from statistics import mean, stdev
 
 import fire
 from rich.console import Console
@@ -34,10 +34,24 @@ PUBLIC_LEADERBOARD = Path("docs/data/leaderboard.csv")
 PRIVATE_LEADERBOARD = Path("docs/data/private-leaderboard.csv")
 
 LEADERBOARD_FIELDS = [
-    "track", "algorithm", "model", "tds", "pass_at_1", "ndcg",
-    "clarification_rate", "over_asking_rate", "avg_cost_usd", "team",
-    "date", "evaluated_at", "submission_url", "is_baseline", "status",
-    "confirmed", "tds_std", "ndcg_std",
+    "track",
+    "algorithm",
+    "model",
+    "tds",
+    "pass_at_1",
+    "ndcg",
+    "clarification_rate",
+    "over_asking_rate",
+    "avg_cost_usd",
+    "team",
+    "date",
+    "evaluated_at",
+    "submission_url",
+    "is_baseline",
+    "status",
+    "confirmed",
+    "tds_std",
+    "ndcg_std",
 ]
 
 
@@ -288,7 +302,9 @@ def _group_runs(results):
         if expected is None:
             expected = keys
         elif keys != expected:
-            raise ValueError("Every sample must contain the same complete task set and occurrence counts")
+            raise ValueError(
+                "Every sample must contain the same complete task set and occurrence counts"
+            )
     return runs
 
 
@@ -299,7 +315,14 @@ def _compute_output_row(results):
         if len({row[key] for row in rows}) != 1:
             raise ValueError(f"All runs must use the same {key}")
     aggregate = dict(rows[0])
-    for metric in ("tds", "ndcg", "pass_at_1", "clarification_rate", "over_asking_rate", "avg_cost_usd"):
+    for metric in (
+        "tds",
+        "ndcg",
+        "pass_at_1",
+        "clarification_rate",
+        "over_asking_rate",
+        "avg_cost_usd",
+    ):
         values = [row[metric] for row in rows]
         aggregate[metric] = mean(values)
         if metric in {"tds", "ndcg"}:

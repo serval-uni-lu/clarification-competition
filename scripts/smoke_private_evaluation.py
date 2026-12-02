@@ -1,20 +1,21 @@
 """Check private-evaluation setup using one prompt and a few paid model calls."""
+
 from __future__ import annotations
 
 import argparse
 import json
 import os
-from pathlib import Path
 import shlex
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
 # One fixed, annotated question guarantees that the actual clarification simulator
 # is exercised, even when an ordinary baseline would choose not to clarify.
-SMOKE_ALGORITHM = '''from clarify.baselines.base import ClarificationAlgorithmBase
+SMOKE_ALGORITHM = """from clarify.baselines.base import ClarificationAlgorithmBase
 
 class SmokeClarification(ClarificationAlgorithmBase):
     DEFAULT_CONFIG = {"question": ""}
@@ -30,7 +31,7 @@ class SmokeClarification(ClarificationAlgorithmBase):
             {"role": "assistant", "content": question},
             {"role": "user", "content": answer},
         ])
-'''
+"""
 
 
 def load_inputs():
@@ -38,7 +39,8 @@ def load_inputs():
     from generate_responses import _load_clarification_algorithm
 
     commands = subprocess.check_output(
-        ["bash", "run_algorithm_test.sh", "--dry-run"], text=True,
+        ["bash", "run_algorithm_test.sh", "--dry-run"],
+        text=True,
         env={**os.environ, "PYTHON": sys.executable},
     )
     algorithms = []
@@ -57,7 +59,7 @@ def load_inputs():
         records = [json.loads(line) for line in handle if line.strip()]
     annotations = {(r["task_id"], r["prompt"]): r["clarifications"] for r in records}
     keys = {(r["task_id"], r["prompt"]) for r in rows}
-    if len(rows) != 1414 or len(keys) != len(rows) or len({r['task_id'] for r in rows}) != 206:
+    if len(rows) != 1414 or len(keys) != len(rows) or len({r["task_id"] for r in rows}) != 206:
         raise RuntimeError("Private split counts differ from 1,414 prompts / 206 tasks")
     if len(records) != len(annotations) or set(annotations) != keys:
         raise RuntimeError("Private clarification annotations do not cover the split exactly")
@@ -84,8 +86,8 @@ def check_reference(problem, evaluator):
 
 def generate_and_evaluate(problem, evaluator, output):
     from clarify.env import ClarificationConfiguration
-    from generate_responses import SimulationFunction
     from evaluate_responses import EvaluationFunction
+    from generate_responses import SimulationFunction
 
     algorithm = output / "smoke_algorithm.py"
     algorithm.write_text(SMOKE_ALGORITHM)
@@ -121,7 +123,11 @@ def generate_and_evaluate(problem, evaluator, output):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--offline", action="store_true", help="Check imports, data and Docker reference only; skip model calls")
+    parser.add_argument(
+        "--offline",
+        action="store_true",
+        help="Check imports, data and Docker reference only; skip model calls",
+    )
     args = parser.parse_args()
     os.chdir(ROOT)
     sys.path.insert(0, str(ROOT))
@@ -134,6 +140,7 @@ def main():
         subprocess.run(["docker", "info"], check=True, stdout=subprocess.DEVNULL)
         stage = "evaluator initialization"
         from clarify.runtime import init_evalplus_evaluator
+
         evaluator = init_evalplus_evaluator([problem]).partial(problem)
         print(f"Selected private prompt: {problem['task_id']}", flush=True)
         stage = "Docker reference execution"
@@ -150,7 +157,11 @@ def main():
     except Exception as exc:
         # Provider exceptions can contain request details; keep them out of the
         # handoff terminal log. Local diagnostic errors remain useful to read.
-        detail = str(exc) if isinstance(exc, (RuntimeError, FileNotFoundError, ImportError)) else type(exc).__name__
+        detail = (
+            str(exc)
+            if isinstance(exc, (RuntimeError, FileNotFoundError, ImportError))
+            else type(exc).__name__
+        )
         print(f"SMOKE TEST FAILED during {stage}: {detail}", file=sys.stderr)
         print(f"Artifacts: {output}", file=sys.stderr)
         raise SystemExit(1) from None
