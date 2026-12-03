@@ -27,3 +27,21 @@ keywords:
   - software requirements
   - benchmark
   - large language models
+references:
+  - type: article
+    title: "ClarifySDK: A Benchmark and Development Kit for Coding Assistants that Ask Questions"
+    authors:
+      - family-names: Richter
+        given-names: Cedric
+      - family-names: Shakya
+        given-names: Joshana
+      - family-names: Akli
+        given-names: Amal
+      - family-names: Wu
+        given-names: Jie JW
+      - family-names: Papadakis
+        given-names: Mike
+    journal: arXiv
+    year: 2026
+    doi: "10.48550/arXiv.2612.04314"
+    url: "https://arxiv.org/abs/2612.04314"

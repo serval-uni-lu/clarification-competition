@@ -288,7 +288,7 @@ $nDCG = DCG/IDCG$ normalizes DCG with an idealized score (all question were good
 
 ## Citation
 
-If you use ClarifySDK, please cite the following preprint which is available [here](https://serval-uni-lu.github.io/clarification-competition/preprint.pdf).
+If you use ClarifySDK, please cite the following paper, available on [arXiv](https://arxiv.org/abs/2612.04314).
 
 ```bibtex
 @misc{richter2026clarifysdk,
@@ -297,8 +297,11 @@ If you use ClarifySDK, please cite the following preprint which is available [he
   title  = {{ClarifySDK}: A Benchmark and Development
             Kit for Coding Assistants that Ask Questions},
   year   = {2026},
-  howpublished = {Preprint},
-  url    = {https://serval-uni-lu.github.io/clarification-competition/preprint.pdf}
+  eprint = {2612.04314},
+  archivePrefix = {arXiv},
+  primaryClass = {cs.SE},
+  doi    = {10.48550/arXiv.2612.04314},
+  url    = {https://arxiv.org/abs/2612.04314}
 }
 ```
 

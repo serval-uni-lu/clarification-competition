@@ -360,3 +360,7 @@ h3 { margin: 0 0 9px; font-size: 18px; letter-spacing: -.01em; }
 .ranking-details { margin-top: 8px; font-size: 10.5px; line-height: 1.5; }
 .ranking-details summary { cursor: pointer; color: #475467; width: fit-content; }
 .ranking-details p { margin: 8px 0 0; }
+
+/* Publication and reusable citation. */
+.publication-citation { margin: 0; padding: 22px; overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; background: #f8fafc; color: #344054; font-size: 13px; line-height: 1.65; tab-size: 2; }
+.publication-citation:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
